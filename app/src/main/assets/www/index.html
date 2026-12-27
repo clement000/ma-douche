@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'">
+<title>Ma douche</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Douches</h1>
+  <button id="settings" class="round" data-a="settings" aria-label="Réglages"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/></svg></button>
+  <button id="sync" class="dark" data-a="sync"></button>
+  <div id="status" role="status"></div>
+</header>
+<nav id="modes" aria-label="Valeur affichée"></nav>
+<div id="tools"></div>
+<div id="chart"><div id="grid" aria-hidden="true"></div><div id="scroll"></div></div>
+<main id="panel"></main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

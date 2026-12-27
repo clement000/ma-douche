@@ -1,0 +1,25 @@
+// Décodage des registres BLE des pommeaux Hydrao. Fonctions pures, voir docs/PROTOCOLE.md.
+export const CHAR = {
+  firmware: '2a26', historyCount: 'ca21', historySelect: 'ca22', historyRecord: 'ca23', hardware: 'ca24', deviceId: 'ca28',
+};
+const u16 = (v, o) => v.getUint16(o, true);
+export const toHex = (v) =>
+  Array.from({ length: v.byteLength }, (_, i) => v.getUint8(i).toString(16).padStart(2, '0')).join('');
+
+export const parseHistoryCount = (v) => u16(v, 2);
+/**
+ * numéro u16, volume u16, température moyenne (demi-degrés), débit moyen (registre ca31 / 4),
+ * puis 2 octets non élucidés. Le pommeau ne stocke pas de durée : on l'estime par volume / débit.
+ */
+export function parseHistoryRecord(v) {
+  const volume = u16(v, 2), t = v.getUint8(4) / 2, f = 450 / v.getUint8(5);
+  const flow = f < 40 ? f : null;
+  return {
+    index: u16(v, 0), volume, flow,
+    temperature: t > 0 && t <= 60 ? t : null, // en v8 cet octet a un autre codage
+    duration: flow ? Math.round((volume / flow) * 60) : null,
+    raw: toHex(v),
+  };
+}
+export const fromHex = (hex) => new DataView(Uint8Array.from(hex.match(/../g), (b) => parseInt(b, 16)).buffer);
+export const historySelector = (index) => toHex(new DataView(new Uint16Array([index]).buffer));
