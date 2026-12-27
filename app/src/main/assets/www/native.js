@@ -19,7 +19,7 @@ export const ble = {
 };
 export const load = () => window.Android.load();
 export const save = (json) => window.Android.save(json);
-export const exportFile = (name, json) => call('exportFile', name, json);
+export const exportFile = (name, text) => call('exportFile', name, text);
 export const importFile = () => call('importFile');
 export const keepScreenOn = (on) => window.Android.keepScreenOn(on);
 export const version = () => window.Android.version();

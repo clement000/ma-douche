@@ -1,5 +1,6 @@
 import * as M from './model.js';
 import * as native from './native.js';
+import { toCsv, readBackup } from './csv.js';
 import { readShowers, syncConfig } from './sync.js';
 import { parseLeds, validLitres, validPause } from './protocol.js';
 
@@ -202,7 +203,7 @@ function settingsPanel() {
   const ids = Object.keys(state.heads), h = head();
   const heads = ids.length > 1 ? `<div class="field"><label for="head">Pommeau affiché</label><select id="head">${ids.map((id, i) => `<option value="${esc(id)}" ${id === state.current ? 'selected' : ''}>Pommeau ${i + 1}</option>`).join('')}</select></div>` : '';
   const backup = confirmImport
-    ? `<p>Remplacer toutes les données de ce téléphone par celles du fichier ?</p><div class="actions"><button class="light" data-a="import-no">Annuler</button><button class="dark grow" data-a="import-yes">Remplacer</button></div>`
+    ? `<p>Remplacer toutes les données de ce téléphone par celles du fichier (${plural(Object.values(confirmImport.heads).flatMap((h) => h.periods.flatMap((p) => p.showers)).length, 'douche')}) ?</p><div class="actions"><button class="light" data-a="import-no">Annuler</button><button class="dark grow" data-a="import-yes">Remplacer</button></div>`
     : `<div class="actions"><button class="light" data-a="export">Exporter mes données</button><button class="light" data-a="import">Importer</button></div>`;
   return `<div class="row"><h2>Réglages</h2><button class="light" data-a="close">Fermer</button></div>
     <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div><p class="note under">L’eau froide coûte 0 kWh à chauffer.</p><div class="actions"><button class="light with-icon" data-a="people">${PERSON}Personnes</button>${h ? '<button class="light" data-a="leds">Réglages du pommeau</button>' : ''}</div>${heads}${backup}
@@ -414,14 +415,15 @@ const actions = {
   save() { if (!edit.name.trim()) return; sel = { type: 'stay', id: M.saveStay(head(), edit) }; edit = null; persist(); render(); },
   unname() { head().stays = head().stays.filter((s) => s.id !== edit.id); sel = { type: 'period', i: edit.to }; edit = null; persist(); render(); },
   async export() {
-    const d = new Date(), name = `ma-douche-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
-    if (await native.exportFile(name, JSON.stringify(state, null, 1))) message = 'Données exportées.';
+    const d = new Date(), name = `ma-douche-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.csv`;
+    if (await native.exportFile(name, toCsv(state))) message = 'Données exportées.';
     renderHeader();
   },
   async import() {
     const text = await native.importFile();
     if (!text) return;
-    try { confirmImport = M.checkState(JSON.parse(text)); } catch { message = 'Ce fichier ne vient pas de Ma douche.'; }
+    message = '';
+    try { confirmImport = readBackup(text); } catch (e) { confirmImport = null; message = e.message.startsWith('Ligne') ? e.message : 'Ce fichier ne vient pas de Ma douche.'; }
     render();
   },
   'import-no'() { confirmImport = null; render(); },

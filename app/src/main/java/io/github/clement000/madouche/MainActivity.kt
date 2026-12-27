@@ -19,6 +19,7 @@ import android.widget.FrameLayout
 import org.json.JSONObject
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
 
 /** Affiche l'écran (assets/www) et lui prête le Bluetooth, le stockage et les fichiers. */
 class MainActivity : Activity() {
@@ -102,7 +103,9 @@ class MainActivity : Activity() {
             val bytes = ByteArray(MAX_IMPORT)
             var size = 0
             while (size < MAX_IMPORT) { val n = input.read(bytes, size, MAX_IMPORT - size); if (n < 0) break; size += n }
-            String(bytes, 0, size)
+            // Excel enregistre souvent les CSV en Windows-1252 : des accents qui ne sont pas de l'UTF-8 valide.
+            runCatching { Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes, 0, size)).toString() }
+                .getOrElse { String(bytes, 0, size, charset("windows-1252")) }
         }
 
     private fun reply(id: Int, error: String?, value: String?) {
@@ -139,14 +142,14 @@ class MainActivity : Activity() {
             runCatching { store.baseFile.copyTo(File(filesDir, "state-illisible-${System.currentTimeMillis()}.json")) }
         }
 
-        @JavascriptInterface fun exportFile(id: Int, name: String, json: String) = runOnUiThread {
+        @JavascriptInterface fun exportFile(id: Int, name: String, text: String) = runOnUiThread {
             fileRequest = id
-            exported = json
-            pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json").putExtra(Intent.EXTRA_TITLE, name), REQUEST_EXPORT)
+            exported = text
+            pickFile(Intent(Intent.ACTION_CREATE_DOCUMENT).setType("text/csv").putExtra(Intent.EXTRA_TITLE, name), REQUEST_EXPORT)
         }
         @JavascriptInterface fun importFile(id: Int) = runOnUiThread {
             fileRequest = id
-            // Selon l'app d'origine, un .json peut être annoncé sous un autre type.
+            // Selon l'app d'origine, un .csv peut être annoncé sous un autre type.
             pickFile(Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), REQUEST_IMPORT)
         }
         private fun pickFile(intent: Intent, request: Int) {

@@ -26,7 +26,7 @@ Le pommeau numérote ses douches mais ne les date pas. L'app sait donc seulement
 - **Comparer** classe les personnes selon leur moyenne par douche, de la plus basse à la plus haute.
 - **Onglet Volume** : les barres reprennent les couleurs du pommeau, avec ses réglages actuels, même pour les douches passées.
 - **Onglet €** : eau et énergie, avec le prix du litre et celui du kWh. Sur une facture d'eau en €/m³, divise par 1 000.
-- **Réglages** : personnes, réglages du pommeau (volume où chaque couleur s'arrête, et pause maximale avant qu'une nouvelle douche commence), température de l'eau froide, export et import des données (pour changer de téléphone, par exemple).
+- **Réglages** : personnes, réglages du pommeau (volume où chaque couleur s'arrête, et pause maximale avant qu'une nouvelle douche commence), température de l'eau froide, export et import des données en CSV (pour Excel, ou pour changer de téléphone).
 
 Chaque téléphone relit le pommeau de son côté. Les séjours, les personnes et les dates de synchro lui sont propres.
 
