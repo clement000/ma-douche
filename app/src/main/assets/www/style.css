@@ -28,27 +28,29 @@ header h1{flex:1}
 .price{gap:8px}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:1.5px solid var(--soft);border-radius:10px;min-height:44px;padding:0 10px;user-select:text}
 .price input,.field input{width:74px;text-align:right}
-#chart{position:relative;height:320px;flex:none}
+/* Le graphe s'adapte à l'écran : il cède sa place au texte, qui ne défile qu'en dernier recours. */
+#chart{position:relative;flex:0 1000 320px;min-height:170px;--name:48px;--date:44px}
+#grid{position:absolute;inset:calc(var(--name) + var(--date) + 20px) 0 14px}
 #grid div{position:absolute;left:46px;right:0;height:1px;background:var(--line)}
-#grid :is(span,b){position:absolute;left:0;width:38px;margin-top:-9px;text-align:right;font-size:13px;color:var(--soft)}
-#scroll{position:absolute;inset:0 0 0 46px;overflow-x:auto;overflow-y:hidden;display:flex;align-items:flex-start}
-.band{flex:none}
-.name{margin:0 3px 4px;height:44px;display:flex;border-radius:10px;border:2px solid transparent;background:#f3f5f8;color:var(--mute);font-size:14px}
+#grid :is(span,b){position:absolute;left:0;width:38px;margin-top:-9px;text-align:right;font-size:13px;color:var(--soft)}#grid b{top:-24px}
+#scroll{position:absolute;inset:0 0 14px 46px;overflow-x:auto;overflow-y:hidden;display:flex}
+.band{flex:none;display:flex;flex-direction:column}
+.name{flex:none;margin:0 3px 4px;height:calc(var(--name) - 4px);display:flex;border-radius:10px;border:2px solid transparent;background:#f3f5f8;color:var(--mute);font-size:14px}
 .name.on,.name.named{background:var(--sun);color:var(--ink);font-weight:700}
 .name.sel{border-color:var(--ink)}
 .name.add{background:#fff;border:1.5px dashed #7b899e;color:var(--ink);font-weight:700}
 .name .label{flex:1;min-width:0;min-height:0;padding:0 10px;text-align:left}
 .label span{position:sticky;left:10px;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 .pen{position:sticky;right:0;flex:none;width:44px;min-height:0;border-radius:8px;background:inherit;display:flex;align-items:center;justify-content:center}
-.periods{display:flex}
-.period{flex:none;min-width:132px;border-right:2px solid var(--ink)}
+.periods{flex:1;min-height:0;display:flex}
+.period{flex:none;display:flex;flex-direction:column;min-width:132px;border-right:2px solid var(--ink)}
 .period.on{background:rgba(255,210,74,.22)}
-.date{width:100%;height:44px;padding:0 8px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;font-size:13px;line-height:1.3;white-space:nowrap;color:var(--mute)}
+.date{flex:none;width:100%;height:var(--date);min-height:0;padding:0 8px;display:flex;flex-direction:column;justify-content:center;align-items:flex-end;font-size:13px;line-height:1.3;white-space:nowrap;color:var(--mute)}
 .period.on .date b,.period.named .date b{color:var(--ink)}
-.bars{height:214px;display:flex;justify-content:flex-end}
-.bars button{flex:none;width:32px;height:214px;padding:0 3px;display:flex;align-items:flex-end}
-.bars i{display:block;width:26px;border-radius:4px 4px 0 0}
-#panel{flex:1;min-height:0;overflow-y:auto;padding:16px 20px 20px;background:var(--pale)}
+.bars{flex:1;min-height:0;padding-top:20px;display:flex;justify-content:flex-end}
+.bars button{flex:none;position:relative;width:32px;min-height:0}
+.bars i{position:absolute;bottom:0;left:3px;width:26px;min-height:2px;border-radius:4px 4px 0 0}
+#panel{flex:1 1 auto;min-height:0;overflow-y:auto;padding:16px 20px 20px;background:var(--pale)}
 .sub{margin-top:2px;font-size:14px;color:var(--soft)}
 .row{display:flex;align-items:center;gap:6px}.row h2{flex:1}
 .stats{margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
@@ -64,5 +66,14 @@ label{display:block;margin-top:14px;font-size:14px;font-weight:600}
 .empty{padding:28px 24px;max-width:340px;font-size:16px}.empty h2{margin-bottom:8px}
 body.blank #modes,body.blank #tools,body.blank #grid,body.blank #panel:empty{display:none}
 body.blank #scroll{left:0}
+/* Place gardée pour le plus long des détails, pour que le graphe ne bouge pas d'une barre à l'autre. */
+body:not(.full) #panel:has(.stats){flex-basis:274px}
+.full :is(#modes,#tools,#chart){flex:none;height:0;min-height:0;padding-block:0;overflow:hidden;visibility:hidden}
+@media(max-height:700px){
+  header{padding:8px 20px 6px;gap:2px 8px}#modes{padding-bottom:8px}#panel{padding-block:10px}
+  #chart{--name:40px;--date:38px}.stats{margin-top:8px;gap:8px}.stats b{font-size:21px}
+  body:not(.full) #panel:has(.stats){flex-basis:240px}
+  body:has(#name) #chart{min-height:120px}
+}
 /* Clavier ouvert : on replie le haut pour laisser la place au formulaire (hauteur 0 et non display:none, qui perdrait le défilement). */
-@media(max-height:620px){body:has(#panel input:focus) :is(#modes,#tools,#chart){height:0;padding-block:0;overflow:hidden}}
+@media(max-height:620px){body:has(#panel input:focus) :is(#modes,#tools,#chart){flex:none;height:0;min-height:0;padding-block:0;overflow:hidden}}

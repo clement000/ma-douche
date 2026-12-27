@@ -5,7 +5,6 @@ import { parseLeds, validLitres } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const BAR_H = 194, BASE = 306; // hauteur utile des barres, et position du zéro dans #chart
 const dec = (x, n) => x.toFixed(n).replace('.', ',');
 const orDash = (f) => (x) => (x === null ? '–' : f(x));
 const MODES = {
@@ -65,6 +64,7 @@ function context() {
 function render({ keepTools = false } = {}) {
   const c = context(), blank = !c.periods.length;
   document.body.classList.toggle('blank', blank);
+  document.body.classList.toggle('full', settings); // les réglages prennent toute la page
   document.body.style.setProperty('--c', c.mode.color);
   renderHeader();
   $('modes').innerHTML = ['v', 'd', 't', 'e'].map((k) => `<button data-a="mode" data-v="${k}" aria-pressed="${k === state.settings.mode}">${MODES[k].tab}</button>`).join('');
@@ -104,9 +104,9 @@ function renderChart(c, blank) {
   const { periods, ranges, id: k, mode: m } = c, scope = new Set(scopeOf(c).map((s) => s.key));
   const step = M.axisStep(Math.max(m.min, ...M.values(c.list(0, periods.length - 1), k)));
   $('grid').innerHTML = [0, 1, 2, 3].map((i) => {
-    const top = BASE - (i / 3) * BAR_H, v = i * step;
-    return `<div style="top:${top}px"></div><span style="top:${top}px">${k === 'c' ? dec(v, 2) : String(+v.toFixed(2)).replace('.', ',')}</span>`;
-  }).join('') + `<b style="top:${BASE - BAR_H - 24}px">${m.unit}</b>`;
+    const top = (100 - (i / 3) * 100).toFixed(2), v = i * step;
+    return `<div style="top:${top}%"></div><span style="top:${top}%">${k === 'c' ? dec(v, 2) : String(+v.toFixed(2)).replace('.', ',')}</span>`;
+  }).join('') + `<b>${m.unit}</b>`;
 
   const named = ranges.filter((s) => s.id !== edit?.id), bands = [];
   for (let i = 0; i < periods.length; i++) {
@@ -126,9 +126,9 @@ function renderChart(c, blank) {
       const on = edit ? picked : sel?.type === 'period' && sel.i === p.i;
       const pick = edit ? `data-a="toggle" data-v="${p.i}" ${locked}` : `data-a="period" data-v="${p.i}"`;
       return `<div class="period${on ? ' on' : ''}${stay ? ' named' : ''}"><button class="date" ${pick} aria-label="Période lue le ${esc(c.date(p.at))}, ${esc(countOf(p.showers))}"><b>${esc(c.date(p.at))}</b><span>${countOf(p.showers)}</span></button><div class="bars">${p.showers.map((s) => {
-        const h = Math.max(2, ((s[k] ?? 0) / (step * 3)) * BAR_H), inside = scope.has(s.key);
+        const h = ((s[k] ?? 0) / (step * 3)) * 100, inside = scope.has(s.key);
         const color = s.v < M.MIN_LITRES ? (inside ? '#8a96a8' : '#cdd4de') : inside ? m.color : `color-mix(in srgb, ${m.color} 35%, white)`;
-        return `<button ${edit ? pick : `data-a="shower" data-v="${esc(s.key)}"`} data-key="${esc(s.key)}" aria-label="Douche n° ${s.n}, ${m.fmt(s[k])}"><i style="height:${h.toFixed(1)}px;background:${color}"></i></button>`;
+        return `<button ${edit ? pick : `data-a="shower" data-v="${esc(s.key)}"`} data-key="${esc(s.key)}" aria-label="Douche n° ${s.n}, ${m.fmt(s[k])}"><i style="height:${h.toFixed(2)}%;background:${color}"></i></button>`;
       }).join('')}</div></div>`;
     }).join('')}</div></section>`;
   }).join('');
@@ -138,7 +138,6 @@ function renderPanel(c, blank) {
   $('panel').innerHTML = settings ? (leds ? ledsPanel() : settingsPanel()) : edit ? editPanel(c) : blank || !sel ? '' : sel.type === 'shower' ? showerPanel(c) : periodPanel(c);
 }
 const stat = (name, value, note) => `<div>${name}<b>${value}</b>${note}</div>`;
-const energyNote = () => (state.settings.mode === 'e' ? `<p class="note">Estimation pour une eau froide à ${dec(state.settings.cold, state.settings.cold % 1 ? 1 : 0)} °C, hors pertes du chauffe-eau.</p>` : '');
 
 function periodPanel(c) {
   const stay = sel.type === 'stay' ? c.ranges.find((s) => s.id === sel.id) : M.stayAt(c.ranges, sel.i);
@@ -148,7 +147,7 @@ function periodPanel(c) {
   return `<h2>${whole ? esc(stay.name) : countOf(list)}</h2><div class="sub">${whole ? `${countOf(list)} · ` : stay ? `${esc(stay.name)} · ` : ''}${esc(c.span(a, b))}</div>
     <div class="stats">${c.all.map((k) => (k === 't'
       ? stat(MODES.t.name, t(M.mean(list, 't')), temps.length ? `de ${t(Math.min(...temps))} à ${t(Math.max(...temps))}` : '')
-      : stat(MODES[k].name, MODES[k].fmt(M.sum(list, k)), `${MODES[k].fmt(M.mean(list, k))} par douche`))).join('')}</div>${energyNote()}
+      : stat(MODES[k].name, MODES[k].fmt(M.sum(list, k)), `${MODES[k].fmt(M.mean(list, k))} par douche`))).join('')}</div>
     ${partial ? '<p class="note">Lecture interrompue : synchronise à nouveau pour récupérer la suite.</p>' : ''}`;
 }
 function showerPanel(c) {
@@ -158,7 +157,7 @@ function showerPanel(c) {
   const when = p.since ? `prise entre le ${c.date(p.since)} et le ${c.date(p.at)}` : `prise avant le ${c.date(p.at)}`;
   return `<div class="row"><h2>${small ? `N° ${s.n}, moins de 5 L` : `Douche n° ${s.n}`}</h2>${arrow(at - 1, 'Douche précédente', 'M11 3 5 9l6 6')}${arrow(at + 1, 'Douche suivante', 'm7 3 6 6-6 6')}</div>
     <div class="sub">${small ? 'Test ou ménage : compte dans les totaux, pas dans les moyennes.' : esc((stay ? `${stay.name} · ` : '') + when)}</div>
-    <div class="stats">${c.all.map((k) => stat(MODES[k].name, MODES[k].fmt(s[k]), `moy. période : ${MODES[k].fmt(M.mean(p.showers, k))}`)).join('')}</div>${energyNote()}`;
+    <div class="stats">${c.all.map((k) => stat(MODES[k].name, MODES[k].fmt(s[k]), `moy. période : ${MODES[k].fmt(M.mean(p.showers, k))}`)).join('')}</div>`;
 }
 function editPanel(c) {
   return `<h2>${edit.id ? 'Modifier le séjour' : 'Nommer un séjour'}</h2><div class="sub">${plural(edit.to - edit.from + 1, 'période')} · ${countOf(c.list(edit.from, edit.to))} · ${esc(c.span(edit.from, edit.to))}</div>
