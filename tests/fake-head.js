@@ -1,9 +1,9 @@
 /** Faux pommeau : `showers` = trames brutes hexadécimales, dans l'ordre des numéros. */
-export function fakeHead(showers, { id = 'aabbccddeeff001122334455', dropAfter = Infinity, unreachable = 0, leds = '0a00ff00140000ff1eff00ff28ff0000', stubborn = false } = {}) {
+export function fakeHead(showers, { id = 'aabbccddeeff001122334455', dropAfter = Infinity, unreachable = 0, leds = '0a00ff00140000ff1eff00ff28ff0000', stubborn = false, soap = 'b400', refuse = false } = {}) {
   let selected = 0, reads = 0, tries = 0, up = false;
   const le = (n) => (n & 255).toString(16).padStart(2, '0') + (n >> 8).toString(16).padStart(2, '0');
   const head = {
-    showers, leds, log: [], busy: false,
+    showers, leds, soap, log: [], busy: false,
     async op(f) {
       if (head.busy) throw new Error('deux demandes en même temps');
       head.busy = true;
@@ -19,11 +19,11 @@ export function fakeHead(showers, { id = 'aabbccddeeff001122334455', dropAfter =
         if (++reads > dropAfter) { dropAfter = Infinity; up = false; throw new Error('lost'); }
         return head.showers[selected - 1];
       }
-      const v = { ca28: id, ca24: '0900', ca1d: head.leds, '2a26': '3930303430343030', ca21: `0000${le(head.showers.length)}` }[uuid];
+      const v = { ca28: id, ca24: '0900', ca1d: head.leds, ca33: head.soap, '2a26': '3930303430343030', ca21: `0000${le(head.showers.length)}` }[uuid];
       if (!v) throw new Error('missing');
       return v;
     }),
-    write: (uuid, hex) => head.op(() => { head.log.push([uuid, hex]); if (uuid === 'ca1d') { if (!stubborn) head.leds = hex; return; } selected = parseInt(hex.slice(2) + hex.slice(0, 2), 16); }),
+    write: (uuid, hex) => head.op(() => { head.log.push([uuid, hex]); if (uuid !== 'ca22') { if (refuse) throw new Error('gatt-3'); if (!stubborn) head[uuid === 'ca1d' ? 'leds' : 'soap'] = hex; return; } selected = parseInt(hex.slice(2) + hex.slice(0, 2), 16); }),
   };
   return head;
 }

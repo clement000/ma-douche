@@ -19,8 +19,8 @@ android {
         minSdk = 26
         targetSdk = 35
         // À augmenter à chaque nouvelle version.
-        versionCode = 5
-        versionName = "1.4.0"
+        versionCode = 6
+        versionName = "1.5.0"
     }
     if (signingFile.exists()) {
         val signing = Properties().apply { signingFile.inputStream().use(::load) }

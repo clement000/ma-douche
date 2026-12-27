@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readShowers, syncLeds } from '../app/src/main/assets/www/sync.js';
+import { readShowers, syncConfig } from '../app/src/main/assets/www/sync.js';
 import * as M from '../app/src/main/assets/www/model.js';
 import { fakeHead, frame } from './fake-head.js';
 
@@ -73,26 +73,40 @@ test('abandon après 90 s, et refus immédiat sans autorisation', async () => {
   await assert.rejects(readShowers({ connect: async () => { throw new Error('permission'); }, disconnect: async () => {} }, () => null), /permission/);
 });
 
-test('couleurs : ne change que les litres, puis relit', async () => {
+const config = async (head, id, wanted, options) => { const got = {}; await syncConfig(head, id, wanted, (k, v) => { got[k] = v; }, { pause: 0, ...options }); return got; };
+test('réglages : lit, ne change que ce qui diffère, puis relit', async () => {
   const head = fakeHead([], { id: 'aa' });
-  assert.equal(await syncLeds(head, 'aa', null, { pause: 0 }), '0a00ff00140000ff1eff00ff28ff0000');
+  assert.deepEqual(await config(head, 'aa', null), { leds: '0a00ff00140000ff1eff00ff28ff0000', pause: 180 });
   assert.deepEqual(head.log, []);
-  assert.equal(await syncLeds(head, 'aa', [5, 12, 30, 45], { pause: 0 }), '0500ff000c0000ff1eff00ff2dff0000');
+  assert.deepEqual(await config(head, 'aa', { litres: [5, 12, 30, 45], pause: 180 }), { leds: '0500ff000c0000ff1eff00ff2dff0000', pause: 180 });
   assert.deepEqual(head.log, [['ca1d', '0500ff000c0000ff1eff00ff2dff0000']]);
-  await syncLeds(head, 'aa', [5, 12, 30, 45], { pause: 0 });
-  assert.equal(head.log.length, 1); // déjà à jour : rien à écrire
+  assert.equal((await config(head, 'aa', { litres: [5, 12, 30, 45], pause: 300 })).pause, 300);
+  assert.deepEqual(head.log.slice(1), [['ca33', '2c01']]);
+  await config(head, 'aa', { litres: [5, 12, 30, 45], pause: 300 });
+  assert.equal(head.log.length, 2); // déjà à jour : rien à écrire
 });
-test('couleurs : jamais sur un autre pommeau, ni de valeurs invalides', async () => {
+test('réglages : jamais sur un autre pommeau, ni de valeurs invalides', async () => {
   let t = 0;
-  const head = fakeHead([], { id: 'bb' }), options = { pause: 0, now: () => (t += 10_000) };
-  await assert.rejects(syncLeds(head, 'aa', [1, 2, 3, 4], options), /other/);
-  for (const bad of [[1, 2, 3], [5, 5, 6, 7], [0, 1, 2, 3], [1, 2, 3, 101], [1, 2.5, 3, 4]]) await assert.rejects(syncLeds(head, 'bb', bad), /refused/);
+  const head = fakeHead([], { id: 'bb' });
+  await assert.rejects(config(head, 'aa', { litres: [1, 2, 3, 4], pause: 60 }, { now: () => (t += 10_000) }), /other/);
+  for (const litres of [[1, 2, 3], [5, 5, 6, 7], [0, 1, 2, 3], [1, 2, 3, 101], [1, 2.5, 3, 4]]) await assert.rejects(config(head, 'bb', { litres, pause: 60 }), /refused/);
+  for (const pause of [9, 601, 60.5, NaN, undefined]) await assert.rejects(config(head, 'bb', { litres: [1, 2, 3, 4], pause }), /refused/);
   assert.deepEqual(head.log, []);
-  await assert.rejects(syncLeds(fakeHead([], { id: 'aa', stubborn: true }), 'aa', [1, 2, 3, 4]), /refused/);
+  await assert.rejects(config(fakeHead([], { id: 'aa', stubborn: true }), 'aa', { litres: [1, 2, 3, 4], pause: 60 }), /refused/);
 });
-test('la synchro garde les couleurs lues', async () => {
+test('réglages : une écriture refusée par le pommeau s’arrête après trois essais', async () => {
+  const head = fakeHead([], { id: 'aa', refuse: true });
+  await assert.rejects(config(head, 'aa', { litres: [10, 20, 30, 40], pause: 60 }), /refused/);
+  assert.equal(head.log.length, 3);
+});
+test('réglages : un pommeau sans pause garde ses couleurs réglables', async () => {
+  const head = fakeHead([], { id: 'aa', soap: null });
+  assert.deepEqual(await config(head, 'aa', { litres: [1, 2, 3, 4], pause: null }), { leds: '0100ff00020000ff03ff00ff04ff0000', pause: null });
+  await assert.rejects(config(head, 'aa', { litres: [1, 2, 3, 4], pause: 60 }), /refused/);
+});
+test('la synchro garde les réglages lus', async () => {
   const state = M.emptyState(); await run(state, fakeHead([frame(1, 10)]), 1000);
-  assert.equal(only(state).leds, '0a00ff00140000ff1eff00ff28ff0000');
+  assert.equal(only(state).leds, '0a00ff00140000ff1eff00ff28ff0000'); assert.equal(only(state).pause, 180);
   assert.equal(M.checkState(JSON.parse(JSON.stringify(state))).heads[state.current].leds, only(state).leds);
 });
 

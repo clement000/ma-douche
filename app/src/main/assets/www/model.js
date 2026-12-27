@@ -17,6 +17,7 @@ export function checkState(s) {
   if (!ok || !Array.isArray(people) || !people.every((p) => num(p?.id) && typeof p.name === 'string')) throw new Error('format');
   const d = emptyState();
   for (const h of Object.values(s.heads)) if (!/^[0-9a-f]{32,64}$/.test(h.leds)) delete h.leds;
+  for (const h of Object.values(s.heads)) if (h.pause !== null && !num(h.pause)) delete h.pause;
   for (const x of allShowers(s)) if (!people.some((p) => p.id === x.who)) delete x.who;
   const { euro, ...settings } = { ...d.settings, ...s.settings };
   if (euro && settings.mode === 'e') settings.mode = 'c'; // l'ancien bouton kWh/€ est devenu un onglet
@@ -34,7 +35,7 @@ export function lastKnown(state, id) {
 /** Range le résultat d'une synchro. Renvoie le nombre de nouvelles douches. */
 export function applySync(state, { head: info, reset, complete, records }, now) {
   const head = (state.heads[info.id] ??= { epoch: 0, lastSync: null, periods: [], stays: [] });
-  Object.assign(head, { firmware: info.firmware, hardware: info.hardware, leds: info.leds ?? head.leds });
+  Object.assign(head, { firmware: info.firmware, hardware: info.hardware, leds: info.leds ?? head.leds, pause: info.pause ?? head.pause ?? null }); // pause null : le pommeau n'en donne pas
   if (reset) head.epoch++;
   const last = lastShower(head);
   const convert = (r) => ({ n: r.index, v: r.volume, t: r.temperature, f: r.flow, raw: r.raw });

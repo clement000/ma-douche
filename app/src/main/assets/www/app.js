@@ -1,7 +1,7 @@
 import * as M from './model.js';
 import * as native from './native.js';
-import { readShowers, syncLeds } from './sync.js';
-import { parseLeds, validLitres } from './protocol.js';
+import { readShowers, syncConfig } from './sync.js';
+import { parseLeds, validLitres, validPause } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -35,12 +35,13 @@ const ERRORS = {
 let state, damaged = false;
 let sel = null; // { type: 'period', i } | { type: 'stay', id } | { type: 'shower', key }
 let edit = null; // { id, name, from, to } : positions des périodes
-let page = null; // null (le graphe), 'settings', 'leds', 'people' ou 'compare'
+let page = null; // null (le graphe), 'settings', 'leds' (réglages du pommeau), 'people' ou 'compare'
 let filter = 'all'; // 'all', 'none' (non attribuées) ou l'identifiant d'une personne
 let sheet = null; // liste des personnes ouverte : { key } pour attribuer cette douche, {} pour filtrer
 let newName = null; // nom en cours de saisie pour une nouvelle personne
 let syncing = null, message = '', confirmImport = null;
-let leds = null; // page des couleurs : les 4 valeurs saisies, en texte
+let leds = null; // réglages du pommeau : les 4 volumes saisis, en texte
+let pause = null; // et la pause maximale : [minutes, secondes], en texte
 
 const head = () => state.heads[state.current];
 const nameOf = (id) => state.people.find((p) => p.id === id)?.name ?? '';
@@ -204,7 +205,7 @@ function settingsPanel() {
     ? `<p>Remplacer toutes les données de ce téléphone par celles du fichier ?</p><div class="actions"><button class="light" data-a="import-no">Annuler</button><button class="dark grow" data-a="import-yes">Remplacer</button></div>`
     : `<div class="actions"><button class="light" data-a="export">Exporter mes données</button><button class="light" data-a="import">Importer</button></div>`;
   return `<div class="row"><h2>Réglages</h2><button class="light" data-a="close">Fermer</button></div>
-    <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div><p class="note under">L’eau froide coûte 0 kWh à chauffer.</p><div class="actions"><button class="light with-icon" data-a="people">${PERSON}Personnes</button>${h ? '<button class="light" data-a="leds">Couleurs du pommeau</button>' : ''}</div>${heads}${backup}
+    <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div><p class="note under">L’eau froide coûte 0 kWh à chauffer.</p><div class="actions"><button class="light with-icon" data-a="people">${PERSON}Personnes</button>${h ? '<button class="light" data-a="leds">Réglages du pommeau</button>' : ''}</div>${heads}${backup}
     <p class="note">Tout reste sur ce téléphone. L’eau que tu fais couler pour synchroniser apparaîtra à la synchro suivante.</p>
     <p class="note">Version ${esc(native.version())}${h ? ` · pommeau v${esc(h.hardware ?? '?')}, firmware ${esc(h.firmware ?? '?')}` : ''}</p>`;
 }
@@ -223,14 +224,30 @@ function colorName(rgb) {
 const soft = (rgb) => { const hue = hueOf(rgb); return hue === null ? '#7b899e' : `hsl(${Math.round(hue)} 62% 48%)`; };
 const ledLitres = () => leds.map((x) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN));
 const ledHint = () => (validLitres(ledLitres()) ? `Au-delà de ${ledLitres()[3]} L, la dernière couleur clignote.` : 'Il faut des nombres entiers de 1 à 100, chacun plus grand que le précédent.');
+/** Pause saisie, en secondes. NaN si ce ne sont pas des nombres, null si le pommeau n'en donne pas. */
+function pauseSeconds() {
+  if (typeof head()?.pause !== 'number') return null;
+  const [min, s] = pause.map((x) => (/^\d*$/.test(x.trim()) ? Number(x) : NaN));
+  return s < 60 ? min * 60 + s : NaN;
+}
+const pauseOk = () => { const s = pauseSeconds(); return s === null || validPause(s); };
+const configOk = () => validLitres(ledLitres()) && pauseOk();
+const pauseHint = () => (pauseOk() ? 'Eau coupée moins longtemps : la douche continue. Plus longtemps : une nouvelle commence.' : 'La pause doit durer de 10 secondes à 10 minutes.');
+function pauseFields(value) {
+  if (value === undefined) return '<p class="note">Pause maximale : pas encore lue. Fais couler l’eau, puis touche le bouton.</p><div class="actions"><button class="light grow" data-a="leds-read">Lire les réglages</button></div>';
+  if (value === null) return '<p class="note">Ce pommeau ne donne pas sa pause maximale.</p>';
+  const field = (i, name, unit) => `<input id="pause${i}" class="short" data-pause="${i}" aria-label="Pause maximale, ${name}" inputmode="numeric" maxlength="2" value="${esc(pause[i])}"><span>${unit}</span>`;
+  return `<div class="field"><label for="pause0">Pause maximale</label>${field(0, 'minutes', 'min')}${field(1, 'secondes', 's')}</div><p class="note under" id="pause-hint">${pauseHint()}</p>`;
+}
 function ledsPanel() {
   const known = headLeds();
-  const top = `<div class="row"><h2>Couleurs du pommeau</h2><button class="light" data-a="settings">Retour</button></div>`;
+  const top = `<div class="row"><h2>Réglages du pommeau</h2><button class="light" data-a="settings">Retour</button></div>`;
   if (!known) return `${top}<p class="note">L’app doit d’abord lire les réglages actuels. Fais couler l’eau, puis touche le bouton.</p><div class="actions"><button class="dark grow" data-a="leds-read">Lire les réglages</button></div>`;
   return `${top}${known.map(({ rgb }, i) => `<div class="field"><i class="led" style="background:${soft(rgb)}"></i><label for="led${i}">${colorName(rgb)} jusqu’à</label><input id="led${i}" data-led="${i}" inputmode="numeric" maxlength="3" value="${esc(leds[i])}"><span>L</span></div>`).join('')}
-    <p class="note" id="led-hint">${ledHint()}</p>
-    <div class="actions"><button id="led-send" class="dark grow" data-a="leds-send" ${validLitres(ledLitres()) ? '' : 'disabled'}>Envoyer au pommeau</button></div>
-    <p class="note">L’eau doit couler pendant l’envoi. Ces réglages sont gardés dans le pommeau, pour tout le monde. Le graphe des volumes les utilise, y compris pour les douches passées.</p>`;
+    <p class="note under" id="led-hint">${ledHint()}</p>
+    ${pauseFields(head().pause)}
+    <div class="actions"><button id="led-send" class="dark grow" data-a="leds-send" ${configOk() ? '' : 'disabled'}>Envoyer au pommeau</button></div>
+    <p class="note">L’eau doit couler pendant l’envoi. Réglages gardés dans le pommeau, pour tout le monde. Les couleurs s’appliquent aussi aux douches passées du graphe, la pause seulement aux prochaines.</p>`;
 }
 
 // --- Personnes
@@ -337,13 +354,16 @@ async function exchange(work, after = () => {}) {
     after();
   }
 }
-const resetLeds = () => { leds = head()?.leds ? parseLeds(head().leds).map((l) => String(l.litres)) : ['', '', '', '']; };
-const exchangeLeds = (litres) => exchange(async (options) => {
-  const id = state.current, frame = await syncLeds(native.ble, id, litres, options);
-  state.heads[id].leds = frame;
-  persist();
+function resetLeds() {
+  leds = headLeds()?.map((l) => String(l.litres)) ?? ['', '', '', ''];
+  const s = head()?.pause ?? 0;
+  pause = [String(Math.floor(s / 60)), String(s % 60).padStart(2, '0')];
+}
+const exchangeConfig = (wanted) => exchange(async (options) => {
+  const target = head();
+  await syncConfig(native.ble, state.current, wanted, (name, value) => { target[name] = value; persist(); }, options);
   resetLeds();
-  return litres ? 'Couleurs enregistrées dans le pommeau.' : '';
+  return wanted ? 'Réglages enregistrés dans le pommeau.' : '';
 });
 async function startSync() {
   if (syncing) { syncing.cancelled = true; syncing.text = 'Arrêt…'; renderHeader(); native.ble.disconnect().catch(() => {}); return; }
@@ -380,8 +400,8 @@ const actions = {
   'add-save'() { if (newName?.trim()) create(newName); },
   remove(v) { if (M.showersOf(state, +v)) askRemove(+v); else actions['remove-yes'](v); },
   'remove-yes'(v) { M.removePerson(state, +v); if (filter === +v) filter = 'all'; persist(); if (dialog.open) dismiss(); render(); },
-  'leds-read': () => exchangeLeds(null),
-  'leds-send'() { const l = ledLitres(); if (validLitres(l)) return exchangeLeds(l); },
+  'leds-read': () => exchangeConfig(null),
+  'leds-send'() { if (configOk()) return exchangeConfig({ litres: ledLitres(), pause: pauseSeconds() }); },
   mode(v) { state.settings.mode = v; persist(); render(); },
   period(v) { sel = { type: 'period', i: +v }; render(); },
   stay(v) { sel = { type: 'stay', id: +v }; render(); },
@@ -417,7 +437,8 @@ document.addEventListener('click', async (e) => {
 const number = (text) => (text.trim() ? Number(text.replace(',', '.')) : NaN);
 document.addEventListener('input', ({ target: t }) => {
   if (t.id === 'name') { edit.name = t.value; $('save').disabled = !t.value.trim(); }
-  if (t.dataset.led) { leds[t.dataset.led] = t.value; $('led-hint').textContent = ledHint(); $('led-send').disabled = !validLitres(ledLitres()); }
+  if (t.dataset.led) { leds[t.dataset.led] = t.value; $('led-hint').textContent = ledHint(); $('led-send').disabled = !configOk(); }
+  if (t.dataset.pause) { pause[t.dataset.pause] = t.value; $('pause-hint').textContent = pauseHint(); $('led-send').disabled = !configOk(); }
   if (t.id === 'search') { newName = null; renderChoices(); }
   if (t.id === 'new-name') { newName = t.value; $('add-save').disabled = !newName.trim(); }
   if (t.id === 'price' || t.id === 'water') { const n = number(t.value); if (n >= 0 && n < 100) { state.settings[t.id] = n; persist(); render({ keepTools: true }); } }

@@ -46,6 +46,7 @@ export async function readShowers(ble, lastKnown, options = {}) {
       firmware: text(await optional(ble, P.CHAR.firmware)),
       hardware: number(await optional(ble, P.CHAR.hardware)),
       leds: await optional(ble, P.CHAR.leds),
+      pause: P.parsePause(await optional(ble, P.CHAR.pause)),
     };
     const last = lastKnown(id);
     reset ||= !!last && count < last.index;
@@ -70,25 +71,39 @@ export async function readShowers(ble, lastKnown, options = {}) {
   return { head, reset, complete: !failure, records: [...found.values()].sort((a, b) => a.index - b.index) };
 }
 
-/** Lit les couleurs du pommeau `id`. Si `litres` est donné, change les paliers et vérifie en relisant. Renvoie la trame. */
-export async function syncLeds(ble, id, litres, options = {}) {
-  if (litres && !P.validLitres(litres)) throw new Error('refused');
+/**
+ * Lit les réglages du pommeau `id`. Si `wanted` est donné ({ litres, pause }), change ceux qui diffèrent et vérifie en relisant.
+ * `onValue(nom, valeur)` reçoit chaque réglage confirmé : 'leds' (trame) et 'pause' (secondes, ou null si le pommeau n'en donne pas).
+ */
+export async function syncConfig(ble, id, wanted, onValue, options = {}) {
+  if (wanted && !(P.validLitres(wanted.litres) && (wanted.pause === null || P.validPause(wanted.pause)))) throw new Error('refused');
   const { onStep = () => {}, cancelled = () => false } = options;
-  let leds = null;
-  const failure = await withHead(ble, id, async () => {
-    leds = await ble.read(P.CHAR.leds);
-    if (!/^[0-9a-f]{32}/.test(leds)) throw new Error('refused');
-    const wanted = litres ? P.withLitres(leds, litres) : leds;
-    if (cancelled()) return false;
-    if (leds === wanted) return true;
+  let refusals = 0;
+  const change = async (uuid, hex) => {
     onStep({ step: 'writing' });
-    await ble.write(P.CHAR.leds, wanted);
-    leds = await ble.read(P.CHAR.leds);
-    if (leds !== wanted) throw new Error('refused');
+    try { await ble.write(uuid, hex); } catch (e) {
+      // Une erreur Bluetooth peut être passagère ; répétée, c'est un refus.
+      if (e.message.startsWith('gatt-') && ++refusals >= 3) throw new Error('refused');
+      throw e;
+    }
+    if ((await ble.read(uuid)) !== hex) throw new Error('refused');
+    return hex;
+  };
+  const failure = await withHead(ble, id, async () => {
+    let leds = await ble.read(P.CHAR.leds), pause = await optional(ble, P.CHAR.pause);
+    if (!/^[0-9a-f]{32}/.test(leds)) throw new Error('refused');
+    if (cancelled()) return false;
+    if (wanted && P.withLitres(leds, wanted.litres) !== leds) leds = await change(P.CHAR.leds, P.withLitres(leds, wanted.litres));
+    onValue('leds', leds);
+    if (wanted && wanted.pause !== null && P.parsePause(pause) !== wanted.pause) {
+      if (P.parsePause(pause) === null) throw new Error('refused');
+      if (cancelled()) return false;
+      pause = await change(P.CHAR.pause, P.withPause(pause, wanted.pause));
+    }
+    onValue('pause', P.parsePause(pause));
     return true;
   }, options);
   if (failure) throw new Error(failure);
-  return leds;
 }
 
 async function readRecord(ble, index) {

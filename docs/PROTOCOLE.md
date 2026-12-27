@@ -1,6 +1,6 @@
 # Protocole BLE des pommeaux Hydrao
 
-L'app lit `2a26`, `ca1d`, `ca21`, `ca23`, `ca24` et `ca28`, et n'écrit que dans `ca22` et `ca1d`.
+L'app lit `2a26`, `ca1d`, `ca21`, `ca23`, `ca24`, `ca28` et `ca33`, et n'écrit que dans `ca22`, `ca1d` et `ca33`.
 
 Tout est dans le service `180f`, sans appairage. Le pommeau n'émet que lorsque l'eau coule. Entiers little-endian.
 
@@ -16,11 +16,12 @@ Tout est dans le service `180f`, sans appairage. Le pommeau n'émet que lorsque 
 | `ca28` | identifiant (12 octets) | sûr |
 | `ca31` | débit = 1800 / u16 (L/min) | environ 10 % trop bas sur les captures v8 |
 | `ca32` | u16 température, u16 moyenne : /2 (v9), /100 (v8) | échelle v8 à vérifier au thermomètre |
+| `ca33` | u16 pause maximale (s) avant une nouvelle douche. Modifiable, de 10 à 600 | d'après ha-hydrao-custom, non vérifié sur un vrai pommeau |
 | `2a26` | firmware (texte) | sûr |
 
 Le pommeau ne semble stocker ni date ni durée. Octet 6 de `ca23` : peut-être un temps de pause en secondes (valeurs vues : 0 à 116).
 
-Autres écritures connues, jamais envoyées par l'app : `ca20` (écrire 1 = nouvelle douche, redémarre le pommeau), `ca33` (durée de savonnage, s).
+Autre écriture connue, jamais envoyée par l'app : `ca20` (écrire 1 = nouvelle douche, redémarre le pommeau).
 
 Sources : [hydrao-dump](https://github.com/kamaradclimber/hydrao-dump) (captures),
 [adizanni/hydrao](https://github.com/adizanni/hydrao), [ha-hydrao-custom](https://github.com/Adrien40/ha-hydrao-custom).
