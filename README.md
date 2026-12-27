@@ -22,7 +22,7 @@ Le pommeau numérote ses douches mais ne les date pas. L'app sait donc seulement
 - **Tu prêtes la maison ?** Synchronise juste avant de partir et dès ton retour.
 - **« + Nommer »** donne un nom à une ou plusieurs périodes voisines (« Noël », « Amis »).
 - **Barres grises** : moins de 5 L. Elles comptent dans les totaux, pas dans les moyennes.
-- **Réglages** : température de l'eau froide, export et import des données (pour changer de téléphone, par exemple).
+- **Réglages** : couleurs du pommeau (volume où chacune s'arrête), température de l'eau froide, export et import des données (pour changer de téléphone, par exemple).
 
 Chaque téléphone relit le pommeau de son côté. Les noms et les dates de synchro lui sont propres.
 

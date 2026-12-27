@@ -13,6 +13,7 @@ export function checkState(s) {
     && h.stays.every((x) => num(x.id) && typeof x.name === 'string' && [x.from, x.to].every((id) => h.periods.some((p) => p.id === id))));
   if (!ok) throw new Error('format');
   const d = emptyState();
+  for (const h of Object.values(s.heads)) if (!/^[0-9a-f]{32,64}$/.test(h.leds)) delete h.leds;
   const settings = { ...d.settings, ...s.settings };
   for (const k of ['price', 'cold']) if (!num(settings[k])) settings[k] = d.settings[k];
   return { ...d, ...s, current: s.heads[s.current] ? s.current : Object.keys(s.heads)[0] ?? null, settings };
@@ -27,7 +28,7 @@ export function lastKnown(state, id) {
 /** Range le résultat d'une synchro. Renvoie le nombre de nouvelles douches. */
 export function applySync(state, { head: info, reset, complete, records }, now) {
   const head = (state.heads[info.id] ??= { epoch: 0, lastSync: null, periods: [], stays: [] });
-  Object.assign(head, { firmware: info.firmware, hardware: info.hardware });
+  Object.assign(head, { firmware: info.firmware, hardware: info.hardware, leds: info.leds ?? head.leds });
   if (reset) head.epoch++;
   const last = lastShower(head);
   const convert = (r) => ({ n: r.index, v: r.volume, t: r.temperature, f: r.flow, raw: r.raw });

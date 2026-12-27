@@ -59,6 +59,7 @@ label{display:block;margin-top:14px;font-size:14px;font-weight:600}
 #name{width:100%;margin-top:6px;min-height:48px;padding:0 14px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.actions .grow{flex:1}
 .danger{width:100%;margin-top:8px;color:#b3261e;font-weight:600}
+.led{flex:none;width:18px;height:18px;border-radius:9px;border:1px solid var(--line)}
 .field{display:flex;align-items:center;gap:8px;margin-top:14px;font-size:15px}
 .empty{padding:28px 24px;max-width:340px;font-size:16px}.empty h2{margin-bottom:8px}
 body.blank #modes,body.blank #tools,body.blank #grid,body.blank #panel:empty{display:none}

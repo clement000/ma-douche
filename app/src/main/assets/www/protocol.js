@@ -1,6 +1,6 @@
 // Décodage des registres BLE des pommeaux Hydrao. Fonctions pures, voir docs/PROTOCOLE.md.
 export const CHAR = {
-  firmware: '2a26', historyCount: 'ca21', historySelect: 'ca22', historyRecord: 'ca23', hardware: 'ca24', deviceId: 'ca28',
+  firmware: '2a26', historyCount: 'ca21', historySelect: 'ca22', historyRecord: 'ca23', hardware: 'ca24', deviceId: 'ca28', leds: 'ca1d',
 };
 const u16 = (v, o) => v.getUint16(o, true);
 export const toHex = (v) =>
@@ -23,3 +23,13 @@ export function parseHistoryRecord(v) {
 }
 export const fromHex = (hex) => new DataView(Uint8Array.from(hex.match(/../g), (b) => parseInt(b, 16)).buffer);
 export const historySelector = (index) => toHex(new DataView(new Uint16Array([index]).buffer));
+
+/** Couleurs : 4 paliers de 4 octets (litres, R, V, B). Chaque palier donne le volume où sa couleur s'arrête. */
+export const parseLeds = (hex) => {
+  const v = fromHex(hex);
+  return [0, 4, 8, 12].map((o) => ({ litres: v.getUint8(o), rgb: [1, 2, 3].map((i) => v.getUint8(o + i)) }));
+};
+/** Change les litres sans toucher au reste de la trame. */
+export const withLitres = (hex, litres) =>
+  litres.reduce((h, l, i) => h.slice(0, i * 8) + l.toString(16).padStart(2, '0') + h.slice(i * 8 + 2), hex);
+export const validLitres = (l) => l.length === 4 && l.every((x, i) => Number.isInteger(x) && x >= 1 && x <= 100 && (!i || x > l[i - 1]));

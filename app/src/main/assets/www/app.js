@@ -1,6 +1,7 @@
 import * as M from './model.js';
 import * as native from './native.js';
-import { readShowers } from './sync.js';
+import { readShowers, syncLeds } from './sync.js';
+import { parseLeds, validLitres } from './protocol.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (x) => String(x).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -22,11 +23,12 @@ function duration(min) {
 const ERRORS = {
   timeout: 'Pommeau introuvable. Fais couler l’eau et approche le téléphone.',
   lost: 'Liaison perdue. Laisse couler l’eau et réessaie.',
-  other: 'Un autre pommeau a répondu. Réessaie.',
+  other: 'C’est un autre pommeau qui a répondu.',
   permission: 'Autorise l’accès aux appareils à proximité, puis réessaie.',
   bluetooth: 'Active le Bluetooth, puis réessaie.',
   location: 'Active la localisation : cette version d’Android l’exige pour le Bluetooth.',
   unsupported: 'Ce téléphone ne gère pas le Bluetooth basse consommation.',
+  refused: 'Le pommeau n’a pas accepté ces réglages.',
   cancelled: '',
 };
 
@@ -34,6 +36,7 @@ let state, damaged = false;
 let sel = null; // { type: 'period', i } | { type: 'stay', id } | { type: 'shower', key }
 let edit = null; // { id, name, from, to } : positions des périodes
 let settings = false, syncing = null, message = '', confirmImport = null;
+let leds = null; // menu des couleurs ouvert : les 4 valeurs saisies, en texte
 
 const head = () => state.heads[state.current];
 const persist = () => native.save(JSON.stringify(state));
@@ -132,7 +135,7 @@ function renderChart(c, blank) {
 }
 
 function renderPanel(c, blank) {
-  $('panel').innerHTML = settings ? settingsPanel() : edit ? editPanel(c) : blank || !sel ? '' : sel.type === 'shower' ? showerPanel(c) : periodPanel(c);
+  $('panel').innerHTML = settings ? (leds ? ledsPanel() : settingsPanel()) : edit ? editPanel(c) : blank || !sel ? '' : sel.type === 'shower' ? showerPanel(c) : periodPanel(c);
 }
 const stat = (name, value, note) => `<div>${name}<b>${value}</b>${note}</div>`;
 const energyNote = () => (state.settings.mode === 'e' ? `<p class="note">Estimation pour une eau froide à ${dec(state.settings.cold, state.settings.cold % 1 ? 1 : 0)} °C, hors pertes du chauffe-eau.</p>` : '');
@@ -171,9 +174,29 @@ function settingsPanel() {
     ? `<p>Remplacer toutes les données de ce téléphone par celles du fichier ?</p><div class="actions"><button class="light" data-a="import-no">Annuler</button><button class="dark grow" data-a="import-yes">Remplacer</button></div>`
     : `<div class="actions"><button class="light" data-a="export">Exporter mes données</button><button class="light" data-a="import">Importer</button></div>`;
   return `<div class="row"><h2>Réglages</h2><button class="light" data-a="settings">Fermer</button></div>
-    <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div><p class="note under">L’eau froide coûte 0 kWh à chauffer.</p>${heads}${backup}
+    <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div><p class="note under">L’eau froide coûte 0 kWh à chauffer.</p>${h ? '<div class="actions"><button class="light" data-a="leds">Couleurs du pommeau</button></div>' : ''}${heads}${backup}
     <p class="note">Tout reste sur ce téléphone. L’eau que tu fais couler pour synchroniser apparaîtra à la synchro suivante.</p>
     <p class="note">Version ${esc(native.version())}${h ? ` · pommeau v${esc(h.hardware ?? '?')}, firmware ${esc(h.firmware ?? '?')}` : ''}</p>`;
+}
+
+const NAMES = [[20, 'Rouge'], [45, 'Orange'], [70, 'Jaune'], [165, 'Vert'], [195, 'Turquoise'], [255, 'Bleu'], [345, 'Violet'], [361, 'Rouge']];
+function colorName([r, g, b]) {
+  const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+  if (!max) return 'Éteint';
+  if (d < 40) return 'Blanc';
+  const hue = (60 * (max === r ? (g - b) / d : max === g ? (b - r) / d + 2 : (r - g) / d + 4) + 360) % 360;
+  return NAMES.find(([limit]) => hue < limit)[1];
+}
+const ledLitres = () => leds.map((x) => (/^\d+$/.test(x.trim()) ? Number(x) : NaN));
+const ledHint = () => (validLitres(ledLitres()) ? `Au-delà de ${ledLitres()[3]} L, la dernière couleur clignote.` : 'Il faut des nombres entiers de 1 à 100, chacun plus grand que le précédent.');
+function ledsPanel() {
+  const known = head()?.leds && parseLeds(head().leds);
+  const top = `<div class="row"><h2>Couleurs du pommeau</h2><button class="light" data-a="leds">Retour</button></div>`;
+  if (!known) return `${top}<p class="note">L’app doit d’abord lire les réglages actuels. Fais couler l’eau, puis touche le bouton.</p><div class="actions"><button class="dark grow" data-a="leds-read">Lire les réglages</button></div>`;
+  return `${top}${known.map(({ rgb }, i) => `<div class="field"><i class="led" style="background:rgb(${rgb.join(',')})"></i><label for="led${i}">${colorName(rgb)} jusqu’à</label><input id="led${i}" data-led="${i}" inputmode="numeric" maxlength="3" value="${esc(leds[i])}"><span>L</span></div>`).join('')}
+    <p class="note" id="led-hint">${ledHint()}</p>
+    <div class="actions"><button id="led-send" class="dark grow" data-a="leds-send" ${validLitres(ledLitres()) ? '' : 'disabled'}>Envoyer au pommeau</button></div>
+    <p class="note">L’eau doit couler pendant l’envoi. Ces réglages sont gardés dans le pommeau, pour tout le monde.</p>`;
 }
 
 const toEnd = () => { $('scroll').scrollLeft = $('scroll').scrollWidth; };
@@ -186,43 +209,62 @@ function reveal(key) {
 const selectLast = () => { const n = head()?.periods.length; sel = n ? { type: 'period', i: n - 1 } : null; };
 
 // --- Actions ---------------------------------------------------------------
-async function startSync() {
-  if (syncing) { syncing.cancelled = true; syncing.text = 'Arrêt…'; renderHeader(); native.ble.disconnect().catch(() => {}); return; }
+/** Lance un échange avec le pommeau ; un second appui sur le bouton du haut l'annule. */
+async function exchange(work, after = () => {}) {
   const run = (syncing = { cancelled: false, text: 'Fais couler l’eau, je cherche le pommeau…' });
-  message = ''; edit = null; settings = false;
+  message = '';
   render();
   native.keepScreenOn(true);
   try {
-    const result = await readShowers(native.ble, (id) => M.lastKnown(state, id), {
+    message = await work({
       cancelled: () => run.cancelled,
       onStep: ({ step, done, total }) => {
         if (run.cancelled) return;
-        run.text = step === 'searching' ? 'Fais couler l’eau, je cherche le pommeau…' : step === 'reconnecting' ? 'Liaison perdue, je réessaie…' : total ? `Lecture des douches : ${done}/${total}` : 'Connecté…';
+        run.text = step === 'searching' ? 'Fais couler l’eau, je cherche le pommeau…' : step === 'reconnecting' ? 'Liaison perdue, je réessaie…' : step === 'writing' ? 'Envoi des réglages…' : total ? `Lecture des douches : ${done}/${total}` : 'Connecté…';
         renderHeader();
       },
     });
-    const n = M.applySync(state, result, Date.now());
-    persist();
-    message = !result.complete ? 'Lecture interrompue, synchronise à nouveau.' : n ? `Synchro faite : ${n > 1 ? `${n} nouveaux passages` : '1 nouveau passage'}.` : 'Synchro faite : rien de nouveau.';
-    selectLast();
   } catch (e) {
     message = ERRORS[e.message] ?? `Erreur : ${e.message}`;
   } finally {
     native.keepScreenOn(false);
     syncing = null;
     render();
-    toEnd();
+    after();
   }
+}
+const resetLeds = () => { leds = head()?.leds ? parseLeds(head().leds).map((l) => String(l.litres)) : ['', '', '', '']; };
+const exchangeLeds = (litres) => exchange(async (options) => {
+  const id = state.current, frame = await syncLeds(native.ble, id, litres, options);
+  state.heads[id].leds = frame;
+  persist();
+  if (leds) resetLeds();
+  return litres ? 'Couleurs enregistrées dans le pommeau.' : '';
+});
+async function startSync() {
+  if (syncing) { syncing.cancelled = true; syncing.text = 'Arrêt…'; renderHeader(); native.ble.disconnect().catch(() => {}); return; }
+  edit = null; settings = false; leds = null;
+  await exchange(async (options) => {
+    const result = await readShowers(native.ble, (id) => M.lastKnown(state, id), options);
+    const n = M.applySync(state, result, Date.now());
+    persist();
+    selectLast();
+    if (!result.complete) return 'Lecture interrompue, synchronise à nouveau.';
+    return n ? `Synchro faite : ${n > 1 ? `${n} nouveaux passages` : '1 nouveau passage'}.` : 'Synchro faite : rien de nouveau.';
+  }, toEnd);
 }
 const startEdit = (e) => { edit = e; settings = false; render(); };
 const actions = {
   sync: startSync,
-  settings() { settings = !settings; edit = null; confirmImport = null; render(); },
+  settings() { settings = !settings; edit = null; confirmImport = null; leds = null; render(); },
+  leds() { if (leds) leds = null; else resetLeds(); render(); },
+  'leds-read': () => exchangeLeds(null),
+  'leds-send'() { const l = ledLitres(); if (validLitres(l)) return exchangeLeds(l); },
   mode(v) { state.settings.mode = v; persist(); render(); },
   unit(v) { state.settings.euro = !!v; persist(); render(); },
-  period(v) { settings = false; sel = { type: 'period', i: +v }; render(); },
-  stay(v) { settings = false; sel = { type: 'stay', id: +v }; render(); },
-  shower(v) { settings = false; sel = { type: 'shower', key: v }; render(); reveal(v); },
+  period(v) { settings = false; leds = null; sel = { type: 'period', i: +v }; render(); },
+  stay(v) { settings = false; leds = null; sel = { type: 'stay', id: +v }; render(); },
+  shower(v) { settings = false; leds = null; sel = { type: 'shower', key: v }; render(); reveal(v); },
   new(v) { sel = { type: 'period', i: +v }; startEdit({ id: null, name: '', from: +v, to: +v }); },
   edit(v) { startEdit({ ...M.stayRanges(head()).find((s) => s.id === +v) }); },
   toggle(v) { if (M.canToggle(edit, M.stayRanges(head()), +v, head().periods.length)) { edit = M.toggle(edit, +v); render(); } },
@@ -254,6 +296,7 @@ document.addEventListener('click', async (e) => {
 const number = (text) => (text.trim() ? Number(text.replace(',', '.')) : NaN);
 document.addEventListener('input', ({ target: t }) => {
   if (t.id === 'name') { edit.name = t.value; $('save').disabled = !t.value.trim(); }
+  if (t.dataset.led) { leds[t.dataset.led] = t.value; $('led-hint').textContent = ledHint(); $('led-send').disabled = !validLitres(ledLitres()); }
   if (t.id === 'price') { const n = number(t.value); if (n > 0 && n < 100) { state.settings.price = n; persist(); render({ keepTools: true }); } }
   if (t.id === 'cold') { const n = number(t.value); if (n >= 0 && n <= 35) { state.settings.cold = n; persist(); renderChart(context(), !head()?.periods.length); } }
   if (t.id === 'head') { state.current = t.value; persist(); selectLast(); render(); toEnd(); }
@@ -262,6 +305,7 @@ document.addEventListener('input', ({ target: t }) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input')) e.target.blur(); });
 /** Bouton retour d'Android : true si l'app l'a utilisé. */
 window.onBack = () => {
+  if (leds) { leds = null; render(); return true; }
   if (edit || settings) { edit = null; settings = false; confirmImport = null; render(); return true; }
   return false;
 };
