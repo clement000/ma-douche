@@ -8,11 +8,11 @@ const BAR_H = 194, BASE = 306; // hauteur utile des barres, et position du zéro
 const dec = (x, n) => x.toFixed(n).replace('.', ',');
 const orDash = (f) => (x) => (x === null ? '–' : f(x));
 const MODES = {
-  v: { tab: 'Volume', name: 'Volume', color: '#1f6fd6', fmt: orDash((x) => `${Math.round(x)} L`), min: 30 },
-  d: { tab: 'Durée', name: 'Durée', color: '#0f766e', fmt: orDash(duration), min: 6 },
-  t: { tab: 'Temp.', name: 'Température moyenne', color: '#c2410c', fmt: orDash((x) => `${dec(x, 1)} °C`), min: 45 },
-  e: { tab: 'Énergie', name: 'Énergie', color: '#6d3fc4', fmt: orDash((x) => `${dec(x, 1)} kWh`), min: 0.9 },
-  c: { tab: 'Énergie', name: 'Coût', color: '#6d3fc4', fmt: orDash((x) => `${dec(x, 2)} €`), min: 0.03 },
+  v: { tab: 'Volume', unit: 'L', name: 'Volume', color: '#1f6fd6', fmt: orDash((x) => `${Math.round(x)} L`), min: 30 },
+  d: { tab: 'Durée', unit: 'min', name: 'Durée', color: '#0f766e', fmt: orDash(duration), min: 6 },
+  t: { tab: 'Temp.', unit: '°C', name: 'Température moyenne', color: '#c2410c', fmt: orDash((x) => `${dec(x, 1)} °C`), min: 45 },
+  e: { tab: 'Énergie', unit: 'kWh', name: 'Énergie', color: '#6d3fc4', fmt: orDash((x) => `${dec(x, 1)} kWh`), min: 0.9 },
+  c: { tab: 'Énergie', unit: '€', name: 'Coût', color: '#6d3fc4', fmt: orDash((x) => `${dec(x, 2)} €`), min: 0.03 },
 };
 function duration(min) {
   const s = Math.round(min * 60), m = Math.round(min);
@@ -38,10 +38,7 @@ let settings = false, syncing = null, message = '', confirmImport = null;
 const head = () => state.heads[state.current];
 const persist = () => native.save(JSON.stringify(state));
 const plural = (n, w) => `${n} ${w}${n > 1 ? 's' : ''}`;
-const countOf = (list) => {
-  const n = M.real(list).length, small = list.length - n;
-  return plural(n, 'douche') + (small ? `, ${plural(small, 'usage')} < 5 L` : '');
-};
+const countOf = (list) => plural(M.real(list).length, 'douche');
 const day = (t) => {
   const d = new Date(t), old = new Date().getFullYear() !== d.getFullYear();
   return d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', ...(old && { year: '2-digit' }) });
@@ -52,7 +49,7 @@ const hour = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', m
 function context() {
   const periods = M.view(head(), state.settings), ranges = head() ? M.stayRanges(head()) : [];
   const id = state.settings.mode === 'e' && state.settings.euro ? 'c' : state.settings.mode;
-  const all = ['v', 'd', 't', state.settings.euro ? 'c' : 'e'];
+  const all = ['v', 'd', 't', id === 'c' ? 'c' : 'e']; // en euros seulement dans l'onglet Énergie
   // L'heure n'est utile que si deux synchros ont eu lieu le même jour.
   const days = periods.flatMap((p) => [p.at, p.since]).filter(Boolean).map((t) => `${day(t)}|${t}`);
   const twice = new Set([...new Set(days)].map((x) => x.split('|')[0]).filter((d, i, a) => a.indexOf(d) !== i));
@@ -106,7 +103,7 @@ function renderChart(c, blank) {
   $('grid').innerHTML = [0, 1, 2, 3].map((i) => {
     const top = BASE - (i / 3) * BAR_H, v = i * step;
     return `<div style="top:${top}px"></div><span style="top:${top}px">${k === 'c' ? dec(v, 2) : String(+v.toFixed(2)).replace('.', ',')}</span>`;
-  }).join('');
+  }).join('') + `<b style="top:${BASE - BAR_H - 24}px">${m.unit}</b>`;
 
   const named = ranges.filter((s) => s.id !== edit?.id), bands = [];
   for (let i = 0; i < periods.length; i++) {
@@ -125,7 +122,7 @@ function renderChart(c, blank) {
       ? `<button class="pen" data-a="edit" data-v="${stay.id}" aria-label="Modifier ${esc(stay.name)}">${PEN}</button>` : ''}</div><div class="periods">${periods.slice(from, to + 1).map((p) => {
       const on = edit ? picked : sel?.type === 'period' && sel.i === p.i;
       const pick = edit ? `data-a="toggle" data-v="${p.i}" ${locked}` : `data-a="period" data-v="${p.i}"`;
-      return `<div class="period${on ? ' on' : ''}${stay ? ' named' : ''}"><button class="date" ${pick} aria-label="Période lue le ${esc(c.date(p.at))}, ${esc(countOf(p.showers))}"><b>${esc(c.date(p.at))}</b><span>${plural(M.real(p.showers).length, 'douche')}</span></button><div class="bars">${p.showers.map((s) => {
+      return `<div class="period${on ? ' on' : ''}${stay ? ' named' : ''}"><button class="date" ${pick} aria-label="Période lue le ${esc(c.date(p.at))}, ${esc(countOf(p.showers))}"><b>${esc(c.date(p.at))}</b><span>${countOf(p.showers)}</span></button><div class="bars">${p.showers.map((s) => {
         const h = Math.max(2, ((s[k] ?? 0) / (step * 3)) * BAR_H), inside = scope.has(s.key);
         const color = s.v < M.MIN_LITRES ? (inside ? '#8a96a8' : '#cdd4de') : inside ? m.color : `color-mix(in srgb, ${m.color} 35%, white)`;
         return `<button ${edit ? pick : `data-a="shower" data-v="${esc(s.key)}"`} data-key="${esc(s.key)}" aria-label="Douche n° ${s.n}, ${m.fmt(s[k])}"><i style="height:${h.toFixed(1)}px;background:${color}"></i></button>`;
@@ -174,7 +171,7 @@ function settingsPanel() {
     ? `<p>Remplacer toutes les données de ce téléphone par celles du fichier ?</p><div class="actions"><button class="light" data-a="import-no">Annuler</button><button class="dark grow" data-a="import-yes">Remplacer</button></div>`
     : `<div class="actions"><button class="light" data-a="export">Exporter mes données</button><button class="light" data-a="import">Importer</button></div>`;
   return `<div class="row"><h2>Réglages</h2><button class="light" data-a="settings">Fermer</button></div>
-    <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div>${heads}${backup}
+    <div class="field"><label for="cold">Température de l’eau froide</label><input id="cold" inputmode="decimal" value="${esc(String(state.settings.cold).replace('.', ','))}"><span>°C</span></div><p class="note under">L’eau froide coûte 0 kWh à chauffer.</p>${heads}${backup}
     <p class="note">Tout reste sur ce téléphone. L’eau que tu fais couler pour synchroniser apparaîtra à la synchro suivante.</p>
     <p class="note">Version ${esc(native.version())}${h ? ` · pommeau v${esc(h.hardware ?? '?')}, firmware ${esc(h.firmware ?? '?')}` : ''}</p>`;
 }

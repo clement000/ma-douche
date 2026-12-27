@@ -30,7 +30,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .price input,.field input{width:74px;text-align:right}
 #chart{position:relative;height:320px;flex:none}
 #grid div{position:absolute;left:46px;right:0;height:1px;background:var(--line)}
-#grid span{position:absolute;left:0;width:38px;margin-top:-9px;text-align:right;font-size:13px;color:var(--soft)}
+#grid :is(span,b){position:absolute;left:0;width:38px;margin-top:-9px;text-align:right;font-size:13px;color:var(--soft)}
 #scroll{position:absolute;inset:0 0 0 46px;overflow-x:auto;overflow-y:hidden;display:flex;align-items:flex-start}
 .band{flex:none}
 .name{margin:0 3px 4px;height:44px;display:flex;border-radius:10px;border:2px solid transparent;background:#f3f5f8;color:var(--mute);font-size:14px}
@@ -53,7 +53,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .row{display:flex;align-items:center;gap:6px}.row h2{flex:1}
 .stats{margin-top:14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 .stats div{font-size:13px;color:var(--soft)}.stats b{display:block;font-size:25px;line-height:1.15;font-weight:800;color:var(--ink)}
-.note{margin:14px 0 0;font-size:13px;color:var(--soft)}
+.note{margin:14px 0 0;font-size:13px;color:var(--soft)}.note.under{margin-top:2px}
 label{display:block;margin-top:14px;font-size:14px;font-weight:600}
 .price label,.field label{margin:0;font-weight:400;color:var(--soft)}.field label{flex:1;color:var(--ink)}
 #name{width:100%;margin-top:6px;min-height:48px;padding:0 14px}
