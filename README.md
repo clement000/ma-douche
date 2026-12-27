@@ -1,6 +1,6 @@
 # Ma douche
 
-App Android qui relit les douches gardées en mémoire par un pommeau connecté Hydrao : volume, durée estimée, température et énergie (en kWh ou en €).
+App Android qui relit les douches gardées en mémoire par un pommeau connecté Hydrao : volume, durée estimée, température, énergie et coût.
 Sans compte, sans serveur : l'app n'a même pas la permission d'accéder à Internet, et tout reste sur le téléphone.
 
 ## Installer
@@ -22,9 +22,13 @@ Le pommeau numérote ses douches mais ne les date pas. L'app sait donc seulement
 - **Tu prêtes la maison ?** Synchronise juste avant de partir et dès ton retour.
 - **« + Nommer »** donne un nom à une ou plusieurs périodes voisines (« Noël », « Amis »).
 - **Barres grises** : moins de 5 L. Elles comptent dans les totaux, pas dans les moyennes.
-- **Réglages** : couleurs du pommeau (volume où chacune s'arrête), température de l'eau froide, export et import des données (pour changer de téléphone, par exemple).
+- **Bouton personne** : dans le détail d'une douche, il dit qui l'a prise. Au-dessus du graphe, il n'affiche que les douches d'une personne, ou celles sans attribution.
+- **Comparer** classe les personnes selon leur moyenne par douche, de la plus basse à la plus haute.
+- **Onglet Volume** : les barres reprennent les couleurs du pommeau, avec ses réglages actuels, même pour les douches passées.
+- **Onglet €** : eau et énergie, avec le prix du litre et celui du kWh. Sur une facture d'eau en €/m³, divise par 1 000.
+- **Réglages** : personnes, couleurs du pommeau (volume où chacune s'arrête), température de l'eau froide, export et import des données (pour changer de téléphone, par exemple).
 
-Chaque téléphone relit le pommeau de son côté. Les noms et les dates de synchro lui sont propres.
+Chaque téléphone relit le pommeau de son côté. Les séjours, les personnes et les dates de synchro lui sont propres.
 
 ## Limites
 

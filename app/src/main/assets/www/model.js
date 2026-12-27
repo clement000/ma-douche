@@ -1,7 +1,9 @@
 // État de l'app et calculs, sans affichage. Tout tient dans un objet JSON.
 export const MIN_LITRES = 5; // en dessous : un test ou du ménage, exclu des moyennes
 
-export const emptyState = () => ({ version: 1, current: null, heads: {}, settings: { mode: 'v', euro: false, price: 0.2, cold: 12 } });
+export const emptyState = () => ({ version: 1, current: null, heads: {}, people: [], settings: { mode: 'v', price: 0.2, water: 0.004, cold: 12 } }); // prix en €/kWh et en €/L
+
+const allShowers = (state) => Object.values(state.heads).flatMap((h) => h.periods.flatMap((p) => p.showers));
 
 /** Vérifie un fichier importé ou relu. Renvoie l'état, ou lève une erreur. */
 export function checkState(s) {
@@ -11,12 +13,16 @@ export function checkState(s) {
     && h.periods.every((p) => num(p.id) && num(p.at) && Array.isArray(p.showers)
       && p.showers.every((x) => num(x.n) && num(x.v) && [x.t, x.f].every((y) => y === null || num(y))))
     && h.stays.every((x) => num(x.id) && typeof x.name === 'string' && [x.from, x.to].every((id) => h.periods.some((p) => p.id === id))));
-  if (!ok) throw new Error('format');
+  const people = s?.people ?? []; // absent des sauvegardes d'avant la 1.4
+  if (!ok || !Array.isArray(people) || !people.every((p) => num(p?.id) && typeof p.name === 'string')) throw new Error('format');
   const d = emptyState();
   for (const h of Object.values(s.heads)) if (!/^[0-9a-f]{32,64}$/.test(h.leds)) delete h.leds;
-  const settings = { ...d.settings, ...s.settings };
-  for (const k of ['price', 'cold']) if (!num(settings[k])) settings[k] = d.settings[k];
-  return { ...d, ...s, current: s.heads[s.current] ? s.current : Object.keys(s.heads)[0] ?? null, settings };
+  for (const x of allShowers(s)) if (!people.some((p) => p.id === x.who)) delete x.who;
+  const { euro, ...settings } = { ...d.settings, ...s.settings };
+  if (euro && settings.mode === 'e') settings.mode = 'c'; // l'ancien bouton kWh/€ est devenu un onglet
+  if (!['v', 'd', 't', 'e', 'c'].includes(settings.mode)) settings.mode = 'v';
+  for (const k of ['price', 'water', 'cold']) if (!num(settings[k])) settings[k] = d.settings[k];
+  return { ...d, ...s, people, current: s.heads[s.current] ? s.current : Object.keys(s.heads)[0] ?? null, settings };
 }
 
 const lastShower = (head) => head?.periods.findLast((p) => p.showers.length && p.epoch === head.epoch)?.showers.at(-1) ?? null;
@@ -49,13 +55,13 @@ export function applySync(state, { head: info, reset, complete, records }, now) 
   return fresh.length;
 }
 
-/** Douches avec durée (min), énergie (kWh) et coût (€). `null` quand la mesure manque. */
-export function view(head, { cold, price }) {
+/** Douches avec durée (min), énergie (kWh) et coût (€) : w pour l'eau, q pour l'énergie, c en tout. `null` quand la mesure manque. */
+export function view(head, { cold, price, water }) {
   return (head?.periods ?? []).map((p, i) => ({
     ...p, i,
     showers: p.showers.map((s) => {
       const e = s.t === null ? null : (s.v * Math.max(0, s.t - cold) * 1.163) / 1000;
-      return { ...s, key: `${p.id}-${s.n}`, d: s.f ? s.v / s.f : null, e, c: e === null ? null : e * price };
+      return { ...s, key: `${p.id}-${s.n}`, d: s.f ? s.v / s.f : null, e, w: s.v * water, q: e === null ? null : e * price, c: e === null ? null : s.v * water + e * price };
     }),
   }));
 }
@@ -63,6 +69,47 @@ export const real = (list) => list.filter((s) => s.v >= MIN_LITRES);
 export const values = (list, k) => list.map((s) => s[k]).filter((x) => x !== null);
 export const sum = (list, k) => { const a = values(list, k); return a.length ? a.reduce((x, y) => x + y, 0) : null; };
 export const mean = (list, k) => { const a = values(real(list), k); return a.length ? a.reduce((x, y) => x + y, 0) / a.length : null; };
+
+// --- Personnes : une douche porte au plus un identifiant de personne (`who`).
+export const plain = (text) => text.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+export const byName = (people) => [...people].sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+export const findPerson = (state, name) => state.people.find((p) => plain(p.name) === plain(name));
+/** Crée la personne, ou retrouve celle qui porte déjà ce nom. Renvoie son identifiant. */
+export function addPerson(state, name) {
+  const same = findPerson(state, name);
+  if (same) return same.id;
+  const id = Math.max(0, ...state.people.map((p) => p.id)) + 1;
+  state.people.push({ id, name: name.trim() });
+  return id;
+}
+export const showersOf = (state, id) => allShowers(state).filter((s) => s.who === id).length;
+/** Retire la personne. Ses douches restent, sans attribution. */
+export function removePerson(state, id) {
+  for (const s of allShowers(state)) if (s.who === id) delete s.who;
+  state.people = state.people.filter((p) => p.id !== id);
+}
+/** Attribue la douche `key` (voir `view`) à une personne, ou à personne si `id` est null. */
+export function assign(head, key, id) {
+  for (const p of head.periods) for (const s of p.showers) if (`${p.id}-${s.n}` === key) { if (id) s.who = id; else delete s.who; }
+}
+/** `filter` : 'all', 'none' (non attribuées) ou un identifiant de personne. */
+export const keep = (filter) => (s) => filter === 'all' || (s.who ?? 'none') === filter;
+/** Moyennes par douche de chaque personne, de la plus basse à la plus haute, puis celles sans mesure. */
+export function compare(people, showers, k) {
+  const rows = byName(people).map((person) => { const list = real(showers.filter((s) => s.who === person.id)); return { person, list, value: mean(list, k) }; });
+  const ranked = rows.filter((r) => r.value !== null).sort((a, b) => a.value - b.value);
+  return { ranked, others: rows.filter((r) => r.value === null), group: mean(ranked.flatMap((r) => r.list), k) };
+}
+
+/** Découpe un volume selon les couleurs du pommeau traversées. La dernière couleur n'a pas de fin. */
+export function bands(leds, volume) {
+  let from = 0;
+  return leds.flatMap(({ litres }, i) => {
+    const to = i === leds.length - 1 ? volume : Math.min(volume, Math.max(from, litres)), v = to - from;
+    from = to;
+    return v > 0 ? [{ i, v }] : [];
+  });
+}
 
 // --- Séjours : suites continues de périodes, repérées par les identifiants de la première et de la dernière.
 export function stayRanges(head) {

@@ -95,3 +95,13 @@ test('la synchro garde les couleurs lues', async () => {
   assert.equal(only(state).leds, '0a00ff00140000ff1eff00ff28ff0000');
   assert.equal(M.checkState(JSON.parse(JSON.stringify(state))).heads[state.current].leds, only(state).leds);
 });
+
+test('une synchro garde les personnes attribuées', async () => {
+  const state = M.emptyState(), head = fakeHead([frame(1, 10), frame(2, 20)]);
+  await run(state, head, 1000);
+  const id = M.addPerson(state, 'Léa');
+  M.assign(only(state), '1-2', id);
+  head.showers[1] = frame(2, 24); head.showers.push(frame(3, 30)); // la n° 2 coulait encore
+  await run(state, head, 2000);
+  assert.deepEqual(only(state).periods.flatMap((p) => p.showers).map((s) => [s.n, s.v, s.who]), [[1, 10, undefined], [2, 24, id], [3, 30, undefined]]);
+});
